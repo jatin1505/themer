@@ -1,0 +1,12 @@
+name: The Knight
+accent: '#8fa3b8'
+wallpaper: themes/hollow-knight/wallpaper.png
+gtk_theme: Colloid-Grey-Dark-Nord
+icon_theme: Tela-grey
+cursor_theme: Bibata-Modern-Ice
+shell_theme: Colloid-Grey-Dark-Nord
+color_scheme: prefer-dark
+terminal:
+  bg: '#10131a'
+  fg: '#dfe6ee'
+  accent: '#8fa3b8'

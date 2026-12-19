@@ -1,0 +1,110 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>themer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Title;src:url(/fonts/title.woff2)}
+:root{--accent:#c0262d;--ink:#f3ece6;--glass:rgba(255,255,255,.14)}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font-family:system-ui,sans-serif;color:var(--ink);background:#0d0b0d;overflow:hidden}
+#bg{position:fixed;inset:0;background-size:cover;background-position:center}
+main{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2rem}
+h1{font:300 3rem/1 Title,Oxanium,Orbitron,"Segoe UI",sans-serif;letter-spacing:.12em;margin:0;color:var(--accent);text-transform:uppercase;transition:color .3s}
+#avatar{width:min(190px,28vh);aspect-ratio:1;border-radius:50%;background:center/cover no-repeat,var(--accent);box-shadow:0 0 60px color-mix(in srgb,var(--accent) 50%,transparent)}
+#dots{display:flex;gap:.8rem;padding:.55rem .9rem;border-radius:99px;background:var(--glass);backdrop-filter:blur(10px)}
+#dots button{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0;background:center/cover no-repeat;background-origin:border-box;opacity:.8;transition:transform .2s}
+#dots button.on{border-color:var(--ink);opacity:1;transform:scale(1.15)}
+#dots .add{background:none;border:2px dashed var(--ink);color:var(--ink);font-size:1.4rem}
+.top{position:fixed;top:1rem;display:flex;gap:.6rem}.top.r{right:1.2rem}.top.l{left:1.2rem}
+.btn{font:600 .8rem/1 system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);background:var(--glass);border:1.5px solid var(--accent);border-radius:99px;padding:.65rem 1.3rem;cursor:pointer;backdrop-filter:blur(10px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn.ico{width:38px;height:38px;padding:0;font-size:1.05rem}
+.btn:focus-visible,#dots button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.btn.muted{opacity:.5}
+#toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);opacity:0;transition:opacity .3s;background:var(--glass);padding:.5rem 1rem;border-radius:99px;backdrop-filter:blur(10px)}#toast.show{opacity:1}
+#keep{position:fixed;top:4.5rem;left:50%;transform:translateX(-50%);display:none;gap:.8rem;align-items:center;background:rgba(0,0,0,.7);border:1.5px solid var(--accent);padding:.6rem 1rem;border-radius:99px}#keep.show{display:flex}
+.link{position:fixed;left:1.2rem;bottom:1.2rem;background:none;border:0;color:var(--ink);opacity:.6;font:inherit;font-size:.8rem;cursor:pointer;text-decoration:underline}
+.panel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.65);padding:1rem}.panel.open{display:flex}
+.card{background:#171316;border:1.5px solid var(--accent);border-radius:18px;padding:1.4rem;max-width:760px;width:100%;max-height:92vh;overflow:auto}
+#stack{position:relative;height:min(46vh,340px);margin:1.4rem auto;width:min(560px,86%)}
+#stack img{position:absolute;inset:0;width:calc(100% - 60px);height:calc(100% - 40px);object-fit:cover;border-radius:12px;border:2px solid var(--accent);box-shadow:0 8px 24px #000a;cursor:pointer;transition:transform .35s}
+.empty{opacity:.7}label{display:block;margin:.7rem 0 .2rem}
+input,select{font:inherit;width:100%;padding:.5rem;border-radius:8px;border:1px solid #444;background:#0d0b0d;color:var(--ink);appearance:none;-webkit-appearance:none;color-scheme:dark}
+select{padding-right:2rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23f3ece6' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .7rem center}
+option{background:#171316;color:var(--ink)}
+.row{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.2rem}
+.menu{position:fixed;display:none;flex-direction:column;min-width:170px;background:#171316;border:1.5px solid var(--accent);border-radius:12px;padding:.3rem;z-index:50}.menu.show{display:flex}
+.menu button{font:inherit;color:var(--ink);background:none;border:0;text-align:left;padding:.55rem .8rem;border-radius:8px;cursor:pointer}
+.menu button:hover:not(:disabled),.menu button:focus-visible{background:var(--glass);outline:0}.menu button:disabled{opacity:.4;cursor:not-allowed}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="bg"></div><audio id="aud" loop></audio>
+<main><h1 id="name"></h1><div id="avatar"></div><div id="dots"></div></main>
+<div class="top l"><button class="btn ico" id="quit" title="Quit">&#x23FB;</button></div>
+<div class="top r"><button class="btn ico" id="mus" title="Music on/off">&#9835;</button><button class="btn" id="undo">Undo</button><button class="btn" id="preview">Preview</button><button class="btn primary" id="apply">Apply</button></div>
+<div id="keep"><span>Keep this theme? Reverting in <b id="kn">15</b>s</span><button class="btn primary" id="kbtn">Keep</button></div>
+<button class="link" id="reset">Reset to Ubuntu default</button><div id="ctx" class="menu"></div><div id="toast"></div>
+
+<div class="panel" id="pv"><div class="card"><h2 id="pvt"></h2><div id="stack"></div><p class="empty" id="cap"></p>
+<div class="row"><button class="btn" onclick="pv.classList.remove('open')">Close</button><button class="btn primary" id="pvapply">Apply this theme</button></div></div></div>
+
+<div class="panel" id="bd"><div class="card"><h2 id="bt">New theme</h2>
+<label>Name<input id="f_name"></label><label>Wallpaper<input id="f_wall" type="file" accept="image/*"></label>
+<label>Character icon<input id="f_icon" type="file" accept="image/*"></label><label>Accent colour<input id="f_accent" type="color" value="#c0262d"></label>
+<label>Desktop theme<select id="f_gtk"></select></label><label>Icon theme<select id="f_icons"></select></label>
+<label>Cursor theme<select id="f_cursors"></select></label><label>Shell theme<select id="f_shell"></select></label>
+<p class="empty" id="af"></p><div class="row"><button class="btn" onclick="bd.classList.remove('open')">Cancel</button><button class="btn primary" id="bsave">Save theme</button></div></div></div>
+
+<script>
+const $=id=>document.getElementById(id);let T={},cur=null,mute=false,kt;
+const api=(p,b)=>fetch(p,b?{method:"POST",body:JSON.stringify(b)}:{}).then(r=>r.json());
+const toast=m=>{$("toast").textContent=m;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200)};
+const b64=f=>new Promise(r=>{if(!f)return r(null);const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f)});
+async function load(){T=await api("/api/themes");if(!cur||!T[cur]){const c=(await api("/api/current")).id;cur=T[c]?c:Object.keys(T)[0]}draw()}
+async function sync(){const c=(await api("/api/current")).id;if(T[c])select(c)}
+function select(id){cur=id;const t=T[id];document.documentElement.style.setProperty("--accent",t.accent||"#888");
+ $("name").textContent=t.name;$("avatar").style.backgroundImage=t.icon_url?`url("${t.icon_url}")`:"none";
+ $("bg").style.backgroundImage=t.bg_url?`url("${t.bg_url}")`:"none";
+ document.querySelectorAll("#dots button[data-id]").forEach(b=>b.classList.toggle("on",b.dataset.id===id));play()}
+function play(){const a=$("aud"),t=T[cur];a.pause();if(!t.music)return;a.src=`/assets/${cur}/${t.music}`;if(!mute)a.play().catch(()=>{})}
+$("aud").onended=()=>{const a=$("aud");a.load();if(!mute)a.play().catch(()=>{})};
+$("mus").onclick=()=>{mute=!mute;$("mus").classList.toggle("muted",mute);mute?$("aud").pause():play()};
+function draw(){const d=$("dots");d.innerHTML="";for(const [id,t] of Object.entries(T)){const b=document.createElement("button");
+ b.dataset.id=id;b.title=t.name;b.style.backgroundColor=t.accent;b.style.backgroundImage=t.icon_url?`url("${t.icon_url}")`:"none";b.onclick=()=>select(id);b.oncontextmenu=e=>{e.preventDefault();openMenu(id,b)};d.append(b)}
+ const a=document.createElement("button");a.className="add";a.textContent="+";a.title="Add theme";a.onclick=()=>openBuilder();d.append(a);select(cur)}
+document.onkeydown=e=>{if(document.querySelector(".panel.open"))return;const ids=Object.keys(T),i=ids.indexOf(cur);
+ if(e.key==="ArrowRight")select(ids[(i+1)%ids.length]);if(e.key==="ArrowLeft")select(ids[(i-1+ids.length)%ids.length])};
+function openPreview(){const t=T[cur],s=$("stack");$("pvt").textContent=t.name+" theme";s.innerHTML="";
+ const names=[...t.shots];$("cap").textContent=names.length?"Click the top card to see the next one.":"No screenshots yet. Add images to themes/"+cur+"/screenshots/ (e.g. 1-wallpaper.png, 2-files.png, 3-icons.png).";
+ const paint=()=>{s.innerHTML="";names.forEach((n,i)=>{const im=new Image();im.src=`/assets/${cur}/screenshots/${n}`;im.style.zIndex=99-i;
+  im.style.transform=`translate(${i*22}px,${i*14}px)`;if(i===0)im.onclick=()=>{names.push(names.shift());paint()};s.append(im)})};paint();$("pv").classList.add("open")}
+function keep(){clearInterval(kt);let n=15;$("kn").textContent=n;$("keep").classList.add("show");
+ kt=setInterval(async()=>{n--;$("kn").textContent=n;if(n<=0){clearInterval(kt);$("keep").classList.remove("show");await api("/api/undo",{});sync();toast("Reverted")}},1000)}
+$("kbtn").onclick=()=>{clearInterval(kt);$("keep").classList.remove("show")};
+async function apply(){await api("/api/apply",{id:cur});$("pv").classList.remove("open");toast("Applied "+T[cur].name);keep()}
+$("preview").onclick=openPreview;$("apply").onclick=apply;$("pvapply").onclick=apply;$("quit").onclick=()=>api("/api/quit",{});
+$("undo").onclick=async()=>{await api("/api/undo",{});sync();toast("Reverted to previous look")};
+let ra=null;$("reset").onclick=async()=>{const b=$("reset");if(!ra){b.textContent="Click again to confirm";ra=setTimeout(()=>{ra=null;b.textContent="Reset to Ubuntu default"},3000);return}clearTimeout(ra);ra=null;b.textContent="Reset to Ubuntu default";await api("/api/reset",{});toast("Ubuntu default restored")};
+let editId=null;
+async function openBuilder(id){editId=id||null;const t=id?T[id]:{};const i=await api("/api/installed");
+ const map={gtk:["f_gtk","gtk_theme"],icons:["f_icons","icon_theme"],cursors:["f_cursors","cursor_theme"],shell:["f_shell","shell_theme"]};
+ for(const k in map){const [el,key]=map[k],v=t[key],list=[...i[k]];if(v&&v!=="TODO"&&!list.includes(v))list.unshift(v);
+  $(el).innerHTML=list.map(n=>`<option>${n}</option>`).join("");if(v&&v!=="TODO")$(el).value=v}
+ $("bt").textContent=id?"Edit theme":"New theme";$("bsave").textContent=id?"Save changes":"Save theme";
+ $("f_name").value=t.name||"";$("f_accent").value=t.accent||"#c0262d";$("f_wall").value="";$("f_icon").value="";
+ $("af").textContent=id?"Leave wallpaper and icon empty to keep the current ones.":"";$("bd").classList.add("open")}
+const ctx=$("ctx"),closeMenu=()=>ctx.classList.remove("show");
+document.addEventListener("click",closeMenu);document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu()});
+async function openMenu(id,el){const applied=(await api("/api/current")).id,r=el.getBoundingClientRect();let armed=false;ctx.innerHTML="";
+ const ed=document.createElement("button");ed.textContent="Edit";ed.onclick=()=>{closeMenu();openBuilder(id)};
+ const de=document.createElement("button");de.textContent="Delete";
+ if(id===applied){de.disabled=true;de.title="Currently applied. Apply another theme first."}
+ else de.onclick=async e=>{e.stopPropagation();if(!armed){armed=true;de.textContent="Click again to confirm";return}
+  const x=await api("/api/delete",{id});closeMenu();if(x.error)return toast(x.error);if(cur===id)cur=applied;await load();toast("Moved to Trash")};
+ ctx.append(ed,de);ctx.style.left=Math.max(8,r.left-40)+"px";ctx.style.top=r.bottom+10+"px";ctx.classList.add("show");ed.focus()}
+$("f_wall").onchange=async e=>{const w=await b64(e.target.files[0]);if(!w)return;const r=await api("/api/autofill",{wallpaper:w});
+ if(r.error){$("af").textContent="Auto-fill needs Pillow (sudo apt install python3-pil).";return}
+ $("f_accent").value=r.accent;const o=[...$("f_icons").options].find(x=>x.value===r.icon_theme);if(o)$("f_icons").value=r.icon_theme;
+ $("af").textContent=`Filled accent ${r.accent} and folder colour ${r.icon_theme}. Change anything you like.`};
+$("bsave").onclick=async()=>{const n=$("f_name").value.trim();if(!n)return toast("Give the theme a name");
+ const r=await api("/api/save",{id:editId,name:n,accent:$("f_accent").value,gtk_theme:$("f_gtk").value,icon_theme:$("f_icons").value,cursor_theme:$("f_cursors").value,shell_theme:$("f_shell").value,wallpaper:await b64($("f_wall").files[0]),icon:await b64($("f_icon").files[0])});
+ if(r.error)return toast(r.error);$("bd").classList.remove("open");await load();toast(editId?"Saved. Press Apply to use the changes":"Saved "+n)};
+load();
+</script></body></html>

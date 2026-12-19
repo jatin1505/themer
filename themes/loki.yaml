@@ -1,0 +1,12 @@
+name: Loki
+accent: '#c9a227'
+wallpaper: TODO
+gtk_theme: TODO
+icon_theme: Tela-green
+cursor_theme: TODO
+shell_theme: TODO
+color_scheme: prefer-dark
+terminal:
+  bg: TODO
+  fg: TODO
+  accent: '#c9a227'

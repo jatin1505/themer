@@ -1,0 +1,12 @@
+name: Maomao
+accent: '#7fb069'
+wallpaper: TODO
+gtk_theme: TODO
+icon_theme: Tela-green
+cursor_theme: TODO
+shell_theme: TODO
+color_scheme: prefer-dark
+terminal:
+  bg: TODO
+  fg: TODO
+  accent: '#7fb069'

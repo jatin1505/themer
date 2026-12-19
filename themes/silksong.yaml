@@ -1,0 +1,12 @@
+name: Hornet
+accent: '#c0503a'
+wallpaper: themes/silksong/wallpaper.png
+gtk_theme: hornet-Red-Dark
+icon_theme: Tela-red
+cursor_theme: Bibata-Modern-Ice
+shell_theme: hornet-Red-Dark
+color_scheme: prefer-dark
+terminal: 
+ bg: "#271d20"
+ fg: "#fcdfc5"
+accent: '#c0503a'
