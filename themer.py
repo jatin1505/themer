@@ -14,7 +14,8 @@ STATE = Path.home() / ".config/themer"; STATE.mkdir(parents=True, exist_ok=True)
 IF = "org.gnome.desktop.interface"; BG = "org.gnome.desktop.background"
 KEYS = {"gtk_theme": (IF, "gtk-theme"), "icon_theme": (IF, "icon-theme"),
         "cursor_theme": (IF, "cursor-theme"), "color_scheme": (IF, "color-scheme"),
-        "shell_theme": ("org.gnome.shell.extensions.user-theme", "name")}
+        "shell_theme": ("org.gnome.shell.extensions.user-theme", "name"),
+        "font": (IF, "font-name")}
 TELA = {0: "red", 25: "orange", 50: "yellow", 120: "green", 180: "grey", 210: "blue", 270: "purple", 320: "pink"}
 
 def gs_get(s, k):
@@ -73,7 +74,12 @@ def apply_values(d):
 def themes():
     out = {}
     for f in sorted(THEMES.glob("*.yaml")):
-        t = yaml.safe_load(f.read_text()); t["id"] = f.stem
+        if f.stem.startswith("_"): continue
+        try: t = yaml.safe_load(f.read_text())
+        except yaml.YAMLError as e: t = None; print(f"themer: cannot read {f.name}: {e}", file=sys.stderr)
+        if not isinstance(t, dict):
+            print(f"themer: skipping {f.name} (empty or invalid)", file=sys.stderr); continue
+        t["id"] = f.stem; t["group"] = t.get("group") or "other"
         d = THEMES / f.stem
         t["shots"] = sorted(p.name for p in (d / "screenshots").glob("*")) if (d / "screenshots").is_dir() else []
         m = next(iter(sorted(d.glob('music.*'))), None); t['music'] = m.name if m else None
@@ -86,7 +92,10 @@ def themes():
         t["bg_url"] = "/bg?p=" + urllib.parse.quote(str(wp.resolve())) if wp else None
         t["icon_path"] = str(ic.resolve()) if ic else None
         out[f.stem] = t
-    return out
+    try: order = json.loads((THEMES / "_order.json").read_text())
+    except Exception: order = []
+    rank = {k: i for i, k in enumerate(order)}
+    return dict(sorted(out.items(), key=lambda kv: (rank.get(kv[0], len(rank)), kv[0])))   # saved order, new themes last
 
 ACC = ["gdbus", "call", "--system", "--dest", "org.freedesktop.Accounts", "--object-path"]
 
@@ -123,8 +132,21 @@ def current_id():
         if sc > score: best, score = i, sc
     return best
 
+def group_file():
+    p = THEMES / "_groups.yaml"
+    return (yaml.safe_load(p.read_text()) if p.exists() else None) or {}
+
+def groups():
+    g = group_file(); order = [(k, (v or {}).get("name", k.title())) for k, v in g.items()]; seen = {k for k, _ in order}
+    for t in themes().values():
+        if t["group"] not in seen: order.append((t["group"], t["group"].title())); seen.add(t["group"])
+    return [{"id": k, "name": n} for k, n in sorted(order, key=lambda x: x[0] == "other")]
+
 def apply(tid):
     t = themes()[tid]
+    gd = group_file().get(t.get("group")) or {}      # font and cursor shared across a group
+    for k in ("font", "cursor_theme"):
+        if not ok(t.get(k)) and ok(gd.get(k)): t[k] = gd[k]
     (STATE / "previous.json").write_text(json.dumps({**snapshot(), "_id": current_id()}))
     if t.get("wp_path"): t["wallpaper"] = t["wp_path"]
     apply_values(t)
@@ -249,6 +271,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/themes": return self.send(themes())
         if p == "/api/current": return self.send({"id": current_id()})
         if p == "/api/installed": return self.send(installed())
+        if p == "/api/groups": return self.send(groups())
         if p == "/api/raise":
             try: WIN.restore(); WIN.show(); WIN.on_top = True; WIN.on_top = False
             except Exception: pass
@@ -264,6 +287,9 @@ class H(BaseHTTPRequestHandler):
         p = self.path
         if p == "/api/apply": apply(body["id"]); return self.send({"ok": True})
         if p == "/api/undo": undo(); return self.send({"ok": True})
+        if p == "/api/order":
+            known = themes(); ids = [i for i in body.get("order", []) if isinstance(i, str) and i in known]
+            (THEMES / "_order.json").write_text(json.dumps(ids)); return self.send({"ok": True})
         if p == "/api/reset": reset(); return self.send({"ok": True})
         if p == "/api/quit":
             self.send({"ok": True}); threading.Timer(0.2, lambda: os._exit(0)).start(); return
@@ -286,6 +312,7 @@ class H(BaseHTTPRequestHandler):
                 for key, pat, name in (("wallpaper", "wallpaper.*", "wallpaper.jpg"), ("icon", "icon.*", "icon.png")):
                     if body.get(key): trash(*d.glob(pat)); data_file(body[key], d / name)
                 t["name"] = body["name"]
+                if not yf.exists() and body.get("group"): t["group"] = body["group"]
                 for k in ("accent", "gtk_theme", "icon_theme", "cursor_theme", "shell_theme"):
                     if body.get(k): t[k] = body[k]
                 yf.write_text(yaml.safe_dump(t, sort_keys=False)); return self.send({"id": tid})

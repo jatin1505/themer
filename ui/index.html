@@ -30,6 +30,7 @@ input,select{font:inherit;width:100%;padding:.5rem;border-radius:8px;border:1px 
 select{padding-right:2rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23f3ece6' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .7rem center}
 option{background:#171316;color:var(--ink)}
 .row{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.2rem}
+#dots{user-select:none}#dots button[data-id]{cursor:grab;touch-action:none}#dots button.drag{transform:scale(1.2);opacity:.9;cursor:grabbing;box-shadow:0 4px 14px #0008}
 .menu{position:fixed;display:none;flex-direction:column;min-width:170px;background:#171316;border:1.5px solid var(--accent);border-radius:12px;padding:.3rem;z-index:50}.menu.show{display:flex}
 .menu button{font:inherit;color:var(--ink);background:none;border:0;text-align:left;padding:.55rem .8rem;border-radius:8px;cursor:pointer}
 .menu button:hover:not(:disabled),.menu button:focus-visible{background:var(--glass);outline:0}.menu button:disabled{opacity:.4;cursor:not-allowed}
@@ -53,7 +54,7 @@ option{background:#171316;color:var(--ink)}
 <p class="empty" id="af"></p><div class="row"><button class="btn" onclick="bd.classList.remove('open')">Cancel</button><button class="btn primary" id="bsave">Save theme</button></div></div></div>
 
 <script>
-const $=id=>document.getElementById(id);let T={},cur=null,mute=false,kt;
+const $=id=>document.getElementById(id);let T={},cur=null,mute=false,kt,dragged=false;
 const api=(p,b)=>fetch(p,b?{method:"POST",body:JSON.stringify(b)}:{}).then(r=>r.json());
 const toast=m=>{$("toast").textContent=m;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200)};
 const b64=f=>new Promise(r=>{if(!f)return r(null);const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f)});
@@ -67,9 +68,20 @@ function play(){const a=$("aud"),t=T[cur];a.pause();if(!t.music)return;a.src=`/a
 $("aud").onended=()=>{const a=$("aud");a.load();if(!mute)a.play().catch(()=>{})};
 $("mus").onclick=()=>{mute=!mute;$("mus").classList.toggle("muted",mute);mute?$("aud").pause():play()};
 function draw(){const d=$("dots");d.innerHTML="";for(const [id,t] of Object.entries(T)){const b=document.createElement("button");
- b.dataset.id=id;b.title=t.name;b.style.backgroundColor=t.accent;b.style.backgroundImage=t.icon_url?`url("${t.icon_url}")`:"none";b.onclick=()=>select(id);b.oncontextmenu=e=>{e.preventDefault();openMenu(id,b)};d.append(b)}
+ b.dataset.id=id;b.title=t.name;b.style.backgroundColor=t.accent;b.style.backgroundImage=t.icon_url?`url("${t.icon_url}")`:"none";b.onclick=()=>{if(!dragged)select(id)};b.onpointerdown=e=>startDrag(e,b);b.oncontextmenu=e=>{e.preventDefault();openMenu(id,b)};d.append(b)}
  const a=document.createElement("button");a.className="add";a.textContent="+";a.title="Add theme";a.onclick=()=>openBuilder();d.append(a);select(cur)}
-document.onkeydown=e=>{if(document.querySelector(".panel.open"))return;const ids=Object.keys(T),i=ids.indexOf(cur);
+function startDrag(e,b){if(e.button!==0)return;const d=$("dots"),x0=e.clientX;let on=false;
+ const move=ev=>{if(!on){if(Math.abs(ev.clientX-x0)<6)return;on=true;dragged=true;b.classList.add("drag")}
+  const sibs=[...d.querySelectorAll("button[data-id]")].filter(s=>s!==b);let before=null;
+  for(const s of sibs){const r=s.getBoundingClientRect();if(ev.clientX<r.left+r.width/2){before=s;break}}
+  d.insertBefore(b,before||d.querySelector(".add"))};
+ const up=async()=>{document.removeEventListener("pointermove",move);document.removeEventListener("pointerup",up);b.classList.remove("drag");
+  if(on){const ids=[...d.querySelectorAll("button[data-id]")].map(x=>x.dataset.id);T=Object.fromEntries(ids.map(i=>[i,T[i]]));await api("/api/order",{order:ids});setTimeout(()=>dragged=false,0)}};
+ document.addEventListener("pointermove",move);document.addEventListener("pointerup",up)}
+async function moveBy(n){const ids=Object.keys(T),i=ids.indexOf(cur),j=i+n;if(j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];
+ T=Object.fromEntries(ids.map(k=>[k,T[k]]));const d=$("dots");ids.forEach(k=>d.insertBefore(d.querySelector(`[data-id="${k}"]`),d.querySelector(".add")));await api("/api/order",{order:ids})}
+document.onkeydown=e=>{if(e.altKey&&(e.key==="ArrowLeft"||e.key==="ArrowRight")&&!document.querySelector(".panel.open")){e.preventDefault();moveBy(e.key==="ArrowRight"?1:-1);return}
+ if(document.querySelector(".panel.open"))return;const ids=Object.keys(T),i=ids.indexOf(cur);
  if(e.key==="ArrowRight")select(ids[(i+1)%ids.length]);if(e.key==="ArrowLeft")select(ids[(i-1+ids.length)%ids.length])};
 function openPreview(){const t=T[cur],s=$("stack");$("pvt").textContent=t.name+" theme";s.innerHTML="";
  const names=[...t.shots];$("cap").textContent=names.length?"Click the top card to see the next one.":"No screenshots yet. Add images to themes/"+cur+"/screenshots/ (e.g. 1-wallpaper.png, 2-files.png, 3-icons.png).";
