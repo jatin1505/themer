@@ -1,4 +1,5 @@
-name: The Knight
+name: Knight
+group: hallownest
 accent: '#8fa3b8'
 wallpaper: themes/hollow-knight/wallpaper.png
 gtk_theme: Colloid-Grey-Dark-Nord
