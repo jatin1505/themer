@@ -1,12 +1,12 @@
 name: Kaguya
 accent: '#b3263e'
 wallpaper: TODO
-gtk_theme: Colloid-Gray-Dark
+gtk_theme: hornet-Red-Dark
 icon_theme: Tela-red
-cursor_theme: TODO
-shell_theme: TODO
+cursor_theme: Bibata-Modern-Classic
+shell_theme: hornet-Red-Dark
 color_scheme: prefer-dark
 terminal:
-  bg: TODO
-  fg: TODO
+  bg: '#0e0f1a'
+  fg: '#f0e6e8'
   accent: '#b3263e'

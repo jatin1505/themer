@@ -1,12 +1,12 @@
 name: Maomao
 accent: '#7fb069'
 wallpaper: TODO
-gtk_theme: TODO
+gtk_theme: Colloid-Green-Dark
 icon_theme: Tela-green
-cursor_theme: TODO
-shell_theme: TODO
-color_scheme: prefer-dark
+cursor_theme: Bibata-Modern-Ice
+shell_theme: Colloid-Green-Dark
+color_scheme: prefer-light
 terminal:
-  bg: TODO
-  fg: TODO
+  bg: '#1b241c'
+  fg: '#e6f0df'
   accent: '#7fb069'

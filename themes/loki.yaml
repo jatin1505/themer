@@ -1,12 +1,12 @@
 name: Loki
 accent: '#c9a227'
 wallpaper: TODO
-gtk_theme: TODO
-icon_theme: Tela-green
-cursor_theme: TODO
-shell_theme: TODO
+gtk_theme: Colloid-Green-Dark
+icon_theme: Tela-yellow
+cursor_theme: Bibata-Modern-Amber
+shell_theme: Colloid-Green-Dark
 color_scheme: prefer-dark
 terminal:
-  bg: TODO
-  fg: TODO
+  bg: '#0f1410'
+  fg: '#efe8cf'
   accent: '#c9a227'
