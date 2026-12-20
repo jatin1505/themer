@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+
+# Your own artwork, icons, music and sounds (not published)
+themes/*/wallpaper.*
+themes/*/icon.*
+themes/*/music.*
+themes/*/notification.*
+themes/*/screenshots/
+
+# Personal settings and editor files
+themes/_order.json
+themes/_groups.yaml
+*.bak
+.vscode/
