@@ -10,3 +10,22 @@ terminal:
   bg: '#0e0f1a'
   fg: '#f0e6e8'
   accent: '#b3263e'
+  palette:
+  - '#171a2b'
+  - '#b3263e'
+  - '#5f8f7a'
+  - '#c9a45c'
+  - '#4f6fb5'
+  - '#8a5a9c'
+  - '#4f8fa8'
+  - '#d6cdd2'
+  - '#4a4f6a'
+  - '#d4475d'
+  - '#7fb59c'
+  - '#e0be78'
+  - '#6f8fd4'
+  - '#a97cba'
+  - '#6fb0c9'
+  - '#f0e6e8'
+vscode_theme: Default Dark Modern
+vscode_tint: true

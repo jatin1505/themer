@@ -6,7 +6,26 @@ icon_theme: Tela-red
 cursor_theme: Bibata-Modern-Ice
 shell_theme: hornet-Red-Dark
 color_scheme: prefer-dark
-terminal: 
- bg: "#271d20"
- fg: "#fcdfc5"
-accent: '#c0503a'
+terminal:
+  bg: '#271d20'
+  fg: '#fcdfc5'
+  accent: '#c0503a'
+  palette:
+  - '#2a1e21'
+  - '#c0503a'
+  - '#8a9a5b'
+  - '#e0a458'
+  - '#6b8fa3'
+  - '#b5657b'
+  - '#5fa8a0'
+  - '#d9c3b0'
+  - '#5a4a4d'
+  - '#e06b50'
+  - '#a6b872'
+  - '#f2bd6e'
+  - '#89aec2'
+  - '#d17f95'
+  - '#7cc4bb'
+  - '#fcdfc5'
+vscode_theme: Default Dark Modern
+vscode_tint: true

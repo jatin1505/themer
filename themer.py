@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""themer: switch Ubuntu GNOME looks. CLI: apply|save|undo|reset|shortcut|list|ui"""
-import ast, base64, colorsys, json, mimetypes, os, re, shutil, subprocess, sys, threading, urllib.parse, urllib.request, webbrowser
+"""themer: switch Ubuntu GNOME looks. CLI: apply|save|undo|reset|shortcut|install|check|cursor|list|ui"""
+import ast, base64, colorsys, json, mimetypes, os, re, shutil, subprocess, sys, tarfile, threading, urllib.parse, urllib.request, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import yaml
@@ -15,7 +15,8 @@ IF = "org.gnome.desktop.interface"; BG = "org.gnome.desktop.background"
 KEYS = {"gtk_theme": (IF, "gtk-theme"), "icon_theme": (IF, "icon-theme"),
         "cursor_theme": (IF, "cursor-theme"), "color_scheme": (IF, "color-scheme"),
         "shell_theme": ("org.gnome.shell.extensions.user-theme", "name"),
-        "font": (IF, "font-name")}
+        "font": (IF, "font-name"),
+        "sound_theme": ("org.gnome.desktop.sound", "theme-name")}
 TELA = {0: "red", 25: "orange", 50: "yellow", 120: "green", 180: "grey", 210: "blue", 270: "purple", 320: "pink"}
 
 def gs_get(s, k):
@@ -37,6 +38,124 @@ def blurred(f):
         ImageEnhance.Brightness(im.filter(ImageFilter.GaussianBlur(18))).enhance(.5).save(out, quality=85)
     return out.read_bytes()
 
+TANGO = ["#2e3436", "#cc0000", "#4e9a06", "#c4a000", "#3465a4", "#75507b", "#06989a", "#d3d7cf",
+         "#555753", "#ef2929", "#8ae234", "#fce94f", "#729fcf", "#ad7fa8", "#34e2e2", "#eeeeec"]
+HUES = {1: 0, 2: 120, 3: 55, 4: 215, 5: 300, 6: 180}   # ANSI slot -> hue (red, green, yellow, blue, magenta, cyan)
+_rgb = lambda h: tuple(int(h.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+_hex = lambda c: "#%02x%02x%02x" % tuple(max(0, min(255, round(x))) for x in c)
+_mix = lambda a, b, t: _hex(tuple(x + (y - x) * t for x, y in zip(_rgb(a), _rgb(b))))
+
+def palette_for(t):
+    """16-colour terminal palette from bg/fg/accent (used when a theme gives no palette)."""
+    bg, fg, ac = t["bg"], t["fg"], t.get("accent")
+    p = list(TANGO); p[0] = _mix(bg, fg, .12); p[7] = _mix(bg, fg, .8); p[8] = _mix(bg, fg, .35); p[15] = fg
+    if ok(ac) and re.fullmatch(r"#[0-9a-fA-F]{6}", str(ac)):
+        h = colorsys.rgb_to_hsv(*(x / 255 for x in _rgb(ac)))[0] * 360
+        slot = min(HUES, key=lambda i: min(abs(HUES[i] - h), 360 - abs(HUES[i] - h)))
+        p[slot] = ac; p[slot + 8] = _mix(ac, "#ffffff", .3)       # the accent becomes the matching ANSI colour
+    return p
+
+VSC = Path.home() / ".config/Code/User/settings.json"
+
+def vscode_get():
+    try:
+        m = re.search(r'"workbench\.colorTheme"\s*:\s*"([^"]*)"', VSC.read_text()); return m.group(1) if m else None
+    except OSError: return None
+
+def vscode_set(name):
+    """Change only workbench.colorTheme; comments and other settings are left untouched."""
+    if not VSC.exists(): return
+    s = VSC.read_text(); bak = STATE / "vscode-settings.bak"
+    if not bak.exists(): bak.write_text(s)
+    val = json.dumps(name)
+    new, n = re.subn(r'("workbench\.colorTheme"\s*:\s*)"[^"]*"', lambda m: m.group(1) + val, s, count=1)
+    if not n: new = s.replace("{", '{\n    "workbench.colorTheme": ' + val + ",", 1)
+    VSC.write_text(new)
+
+TINT = .07                                   # how much theme colour is mixed into VS Code's own surfaces
+BLOCK = re.compile(r"[ \t]*// themer:begin.*?// themer:end[ \t]*\n?", re.S)
+
+def vscode_tint_get():
+    try:
+        m = re.search(r"// themer:begin accent=(#[0-9a-fA-F]{6})", VSC.read_text()); return m.group(1) if m else None
+    except OSError: return None
+
+def vscode_tint(accent, light=False):
+    """Slight tint of the accent on VS Code's side bar, activity bar, title bar and status bar, plus the accent
+    on focus, buttons and badges. Kept between themer:begin/end markers; an empty accent removes it."""
+    if not VSC.exists(): return
+    s = BLOCK.sub("", VSC.read_text()); old = s
+    if ok(accent) and re.fullmatch(r"#[0-9a-fA-F]{6}", str(accent)):
+        if '"workbench.colorCustomizations"' in s: print("themer: VS Code already has colorCustomizations, tint skipped")
+        else:
+            surf, edit = ("#f8f8f8", "#ffffff") if light else ("#181818", "#1f1f1f")
+            tinted, a = _mix(surf, accent, TINT), _mix(accent, edit, .15)
+            on = "#000000" if sum(w * x for w, x in zip((.299, .587, .114), _rgb(a))) > 150 else "#ffffff"
+            c = {k: tinted for k in ("activityBar.background", "sideBar.background", "titleBar.activeBackground",
+                                     "titleBar.inactiveBackground", "statusBar.background", "statusBar.noFolderBackground")}
+            c.update({k: a for k in ("tab.activeBorderTop", "focusBorder", "progressBar.background", "activityBarBadge.background", "button.background")})
+            c.update({"button.foreground": on, "activityBarBadge.foreground": on})
+            blk = f'    // themer:begin accent={accent}\n    "workbench.colorCustomizations": ' + json.dumps(c, indent=4).replace("\n", "\n    ") + ',\n    // themer:end\n'
+            s = s.replace("{", "{\n" + blk, 1)
+    if s != old or BLOCK.search(VSC.read_text()): VSC.write_text(s)
+
+def install_sound(src):
+    """Optional notification sound: a tiny sound theme that overrides GNOME's new-notification sound."""
+    src = ROOT / Path(str(src)).expanduser()
+    if not src.is_file(): return False
+    d = Path.home() / ".local/share/sounds/themer"; (d / "stereo").mkdir(parents=True, exist_ok=True)
+    (d / "index.theme").write_text("[Sound Theme]\nName=themer\nInherits=freedesktop\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n")
+    for old in (d / "stereo").glob("message-new-instant.*"): old.unlink()
+    shutil.copy(src, d / "stereo" / ("message-new-instant" + src.suffix.lower())); return True
+
+def import_cursor(data, filename):
+    """Unpack a cursor theme archive (.tar.xz/.tar.gz/.zip) into ~/.icons; returns the theme names."""
+    dest = Path.home() / ".icons"; dest.mkdir(exist_ok=True)
+    tmp = STATE / "cursor-import"; shutil.rmtree(tmp, ignore_errors=True); (tmp / "x").mkdir(parents=True)
+    pkg = tmp / "pkg"; pkg.write_bytes(data); out = tmp / "x"
+    if filename.lower().endswith(".zip"):
+        with zipfile.ZipFile(pkg) as z:
+            if any(n.startswith("/") or ".." in Path(n).parts for n in z.namelist()): raise ValueError("Unsafe path in archive")
+            z.extractall(out)
+    else:
+        with tarfile.open(pkg) as t: t.extractall(out, filter="data")
+    names = []
+    for c in list(out.glob("*/cursors")) + list(out.glob("*/*/cursors")):
+        target = dest / c.parent.name; shutil.rmtree(target, ignore_errors=True); shutil.copytree(c.parent, target); names.append(c.parent.name)
+    shutil.rmtree(tmp, ignore_errors=True)
+    if not names: raise ValueError("No cursor theme found (expected a folder containing 'cursors')")
+    return sorted(set(names))
+
+def issues(t, inst):
+    """Problems that would stop a theme from applying fully."""
+    out = []
+    for k, cat in (("gtk_theme", "gtk"), ("icon_theme", "icons"), ("cursor_theme", "cursors"), ("shell_theme", "shell")):
+        v = t.get(k)
+        if ok(v) and v not in inst[cat]: out.append(f"{k} '{v}' is not installed")
+    if not t.get("wp_path"): out.append("no wallpaper file found")
+    if not t.get("icon_path"): out.append("no icon.* in the theme folder")
+    tt = t.get("terminal") or {}
+    for k in ("bg", "fg"):
+        if ok(tt.get(k)) and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(tt[k])): out.append(f"terminal {k} must look like #rrggbb")
+    if tt.get("palette") and (not isinstance(tt["palette"], list) or len(tt["palette"]) != 16): out.append("terminal palette needs 16 colours")
+    return out
+
+ICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#171316"/>'
+            '<circle cx="32" cy="27" r="14" fill="#c0503a"/><circle cx="32" cy="27" r="6" fill="#f3ece6"/>'
+            '<circle cx="16" cy="51" r="4" fill="#8fa3b8"/><circle cx="32" cy="51" r="4" fill="#c9a227"/><circle cx="48" cy="51" r="4" fill="#7fb069"/></svg>')
+
+def install_launcher():
+    """Activities/app-grid launcher with an icon, plus the Super+Shift+Up shortcut."""
+    apps = Path.home() / ".local/share/applications"; apps.mkdir(parents=True, exist_ok=True)
+    ic = Path.home() / ".local/share/icons/hicolor/scalable/apps"; ic.mkdir(parents=True, exist_ok=True)
+    (ic / "themer.svg").write_text(ICON_SVG)
+    (apps / "themer.desktop").write_text(f'[Desktop Entry]\nType=Application\nName=Themer\nComment=Switch your whole desktop look in one click\n'
+        f'Exec={sys.executable} "{ROOT / "themer.py"}" ui\nIcon=themer\nTerminal=false\nCategories=Utility;Settings;\nStartupWMClass=themer\n')
+    for cmd in (["update-desktop-database", str(apps)], ["gtk-update-icon-cache", "-f", "-t", str(Path.home() / ".local/share/icons/hicolor")]):
+        try: subprocess.run(cmd, capture_output=True)
+        except OSError: pass
+    install_shortcut(); print("Installed launcher: search for 'Themer' in Activities.")
+
 def term_path():
     u = gs_get("org.gnome.Terminal.ProfilesList", "default")
     return f"org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:{u}/" if u else None
@@ -45,7 +164,7 @@ def terminal_snapshot():
     s = term_path()
     if not s: return None
     return {"bg": gs_get(s, "background-color"), "fg": gs_get(s, "foreground-color"),
-            "accent": gs_get(s, "cursor-background-color"), "stock": gs_get(s, "use-theme-colors")}
+            "accent": gs_get(s, "cursor-background-color"), "stock": gs_get(s, "use-theme-colors"), "palette": gs_get(s, "palette")}
 
 def apply_terminal(t):
     """GNOME Terminal default profile: background, foreground and cursor colour."""
@@ -54,17 +173,27 @@ def apply_terminal(t):
     if t.get("stock") == "true": gs_set(s, "use-theme-colors", "true"); return
     if not (ok(t.get("bg")) and ok(t.get("fg"))): return
     gs_set(s, "use-theme-colors", "false"); gs_set(s, "background-color", t["bg"]); gs_set(s, "foreground-color", t["fg"])
+    try:
+        pal = t.get("palette")
+        if not isinstance(pal, (list, str)) or (isinstance(pal, list) and len(pal) != 16): pal = palette_for(t)
+        gs_set(s, "palette", pal if isinstance(pal, str) else str(pal))
+    except Exception: pass
     if ok(t.get("accent")):
         gs_set(s, "cursor-colors-set", "true"); gs_set(s, "cursor-background-color", t["accent"]); gs_set(s, "cursor-foreground-color", t["bg"])
 
 def snapshot():
     d = {k: gs_get(*sk) for k, sk in KEYS.items()}
     d["wallpaper"] = (gs_get(BG, "picture-uri-dark") or "").removeprefix("file://")
-    d["terminal"] = terminal_snapshot()
+    d["terminal"] = terminal_snapshot(); d["vscode_theme"] = vscode_get(); d["vscode_tint"] = vscode_tint_get()
     return d
 
 def apply_values(d):
-    apply_terminal(d.get('terminal'))
+    tt = d.get("terminal")
+    if isinstance(tt, dict) and not ok(tt.get("accent")) and ok(d.get("accent")): tt = {**tt, "accent": d["accent"]}
+    apply_terminal(tt)
+    if ok(d.get("vscode_theme")):
+        vscode_set(d["vscode_theme"]); tint = d.get("vscode_tint")
+        vscode_tint(d.get("accent") if tint is True else tint, "light" in str(d["vscode_theme"]).lower())
     for k, sk in KEYS.items():
         if ok(d.get(k)): gs_set(*sk, d[k])
     if ok(d.get("wallpaper")):
@@ -149,6 +278,8 @@ def apply(tid):
         if not ok(t.get(k)) and ok(gd.get(k)): t[k] = gd[k]
     (STATE / "previous.json").write_text(json.dumps({**snapshot(), "_id": current_id()}))
     if t.get("wp_path"): t["wallpaper"] = t["wp_path"]
+    snd = t.get("notification_sound"); nf = next(iter(sorted((THEMES / tid).glob("notification.*"))), None)
+    if (ok(snd) or nf) and install_sound(snd if ok(snd) else nf): t["sound_theme"] = "themer"
     apply_values(t)
     (STATE / "current.json").write_text(json.dumps({"id": tid}))
     if t.get("icon_path"): save_avatar_original(); set_avatar(t["icon_path"])
@@ -168,6 +299,29 @@ def save(tid, extra=None):
     (THEMES / tid).mkdir(exist_ok=True)
     (THEMES / f"{tid}.yaml").write_text(yaml.safe_dump(t, sort_keys=False))
 
+REV = 0   # id of the newest "Revert" notification; older ones are ignored
+
+def seen_ids():
+    """Themes whose first Apply you already confirmed. Existing themes count as confirmed the first time this runs."""
+    p = STATE / "confirmed.json"
+    if not p.exists(): p.write_text(json.dumps(list(themes())))
+    try: return set(json.loads(p.read_text()))
+    except Exception: return set()
+
+def confirm(tid, yes=True):
+    s = seen_ids(); (s.add if yes else s.discard)(tid); (STATE / "confirmed.json").write_text(json.dumps(sorted(s)))
+
+def after_apply(tid, n):
+    """Quiet flow for themes you already trust: minimise the window and offer Revert in a notification."""
+    try: WIN.minimize()
+    except Exception: pass
+    name = themes().get(tid, {}).get("name", tid)
+    try:
+        r = subprocess.run(["notify-send", "-a", "Themer", "-i", "themer", "-A", "revert=Revert", "-w", "-t", "15000",
+                            f"{name} applied", "Click Revert to go back to your previous look."], capture_output=True, text=True, timeout=1800)
+        if r.stdout.strip() == "revert" and n == REV: undo()
+    except (OSError, subprocess.TimeoutExpired): pass
+
 def reset():
     """Back to stock Ubuntu look (previous look is saved first, so Undo works)."""
     (STATE / "previous.json").write_text(json.dumps({**snapshot(), "_id": current_id()}))
@@ -175,7 +329,7 @@ def reset():
     for sk in KEYS.values(): subprocess.run(["gsettings", "reset", *sk], capture_output=True)
     for k in ("picture-uri", "picture-uri-dark"): subprocess.run(["gsettings", "reset", BG, k], capture_output=True)
     ts = term_path()
-    for k in ("use-theme-colors", "background-color", "foreground-color", "cursor-colors-set", "cursor-background-color", "cursor-foreground-color"):
+    for k in ("use-theme-colors", "background-color", "foreground-color", "cursor-colors-set", "cursor-background-color", "cursor-foreground-color", "palette"):
         if ts: subprocess.run(["gsettings", "reset", ts, k], capture_output=True)
     restore_avatar()
 
@@ -268,7 +422,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(f.read_bytes(), mimetypes.guess_type(f.name)[0])
             return self.send({"error": "not found"}, code=404)
         if p == "/": return self.send((ROOT / "ui/index.html").read_bytes(), "text/html")
-        if p == "/api/themes": return self.send(themes())
+        if p == "/api/themes":
+            inst = installed(); return self.send({k: {**v, "issues": issues(v, inst)} for k, v in themes().items()})
         if p == "/api/current": return self.send({"id": current_id()})
         if p == "/api/installed": return self.send(installed())
         if p == "/api/groups": return self.send(groups())
@@ -285,8 +440,16 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or "{}")
         p = self.path
-        if p == "/api/apply": apply(body["id"]); return self.send({"ok": True})
+        if p == "/api/apply":
+            global REV
+            first = body["id"] not in seen_ids(); apply(body["id"]); REV += 1
+            if not first: threading.Timer(.4, after_apply, (body["id"], REV)).start()
+            return self.send({"ok": True, "first": first})
+        if p == "/api/confirm": confirm(body.get("id")); return self.send({"ok": True})
         if p == "/api/undo": undo(); return self.send({"ok": True})
+        if p == "/api/cursor":
+            try: return self.send({"names": import_cursor(base64.b64decode(body["file"].split(",", 1)[1]), body.get("name", "cursor.tar.xz"))})
+            except Exception as e: return self.send({"error": str(e)})
         if p == "/api/order":
             known = themes(); ids = [i for i in body.get("order", []) if isinstance(i, str) and i in known]
             (THEMES / "_order.json").write_text(json.dumps(ids)); return self.send({"ok": True})
@@ -315,7 +478,7 @@ class H(BaseHTTPRequestHandler):
                 if not yf.exists() and body.get("group"): t["group"] = body["group"]
                 for k in ("accent", "gtk_theme", "icon_theme", "cursor_theme", "shell_theme"):
                     if body.get(k): t[k] = body[k]
-                yf.write_text(yaml.safe_dump(t, sort_keys=False)); return self.send({"id": tid})
+                yf.write_text(yaml.safe_dump(t, sort_keys=False)); confirm(tid, False); return self.send({"id": tid})   # edited or new: ask "Keep?" again
             except Exception as e: return self.send({"error": str(e)}, code=500)
         self.send({"error": "not found"}, code=404)
 
@@ -327,6 +490,14 @@ def main(a):
     elif c == "save": save(a[1])
     elif c == "undo": undo()
     elif c == "reset": reset()
+    elif c == "install": install_launcher()
+    elif c == "cursor":
+        for f in a[1:]: print(*import_cursor(Path(f).expanduser().read_bytes(), f), sep="\n")
+    elif c == "check":
+        inst, bad = installed(), 0
+        for i, t in themes().items():
+            iss = issues(t, inst); bad += bool(iss); print("OK  " if not iss else "WARN", i); [print("      -", x) for x in iss]
+        sys.exit(1 if bad else 0)
     elif c == "shortcut": install_shortcut()
     elif c == "ui":
         try: urllib.request.urlopen(URL + "/api/raise", timeout=1); return   # already running: raise it

@@ -30,6 +30,7 @@ input,select{font:inherit;width:100%;padding:.5rem;border-radius:8px;border:1px 
 select{padding-right:2rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23f3ece6' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .7rem center}
 option{background:#171316;color:var(--ink)}
 .row{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.2rem}
+#dots button[data-id]{position:relative}#dots button.warn::after{content:"!";position:absolute;top:-5px;right:-5px;width:17px;height:17px;border-radius:50%;background:#e5484d;color:#fff;font:700 11px/17px system-ui;text-align:center}
 #dots{user-select:none}#dots button[data-id]{cursor:grab;touch-action:none}#dots button.drag{transform:scale(1.2);opacity:.9;cursor:grabbing;box-shadow:0 4px 14px #0008}
 .menu{position:fixed;display:none;flex-direction:column;min-width:170px;background:#171316;border:1.5px solid var(--accent);border-radius:12px;padding:.3rem;z-index:50}.menu.show{display:flex}
 .menu button{font:inherit;color:var(--ink);background:none;border:0;text-align:left;padding:.55rem .8rem;border-radius:8px;cursor:pointer}
@@ -50,16 +51,17 @@ option{background:#171316;color:var(--ink)}
 <label>Name<input id="f_name"></label><label>Wallpaper<input id="f_wall" type="file" accept="image/*"></label>
 <label>Character icon<input id="f_icon" type="file" accept="image/*"></label><label>Accent colour<input id="f_accent" type="color" value="#c0262d"></label>
 <label>Desktop theme<select id="f_gtk"></select></label><label>Icon theme<select id="f_icons"></select></label>
-<label>Cursor theme<select id="f_cursors"></select></label><label>Shell theme<select id="f_shell"></select></label>
+<label>Cursor theme<select id="f_cursors"></select></label>
+<label>Import a cursor theme (.tar.xz, .tar.gz or .zip)<input id="f_curfile" type="file" accept=".xz,.gz,.tgz,.zip"></label><label>Shell theme<select id="f_shell"></select></label>
 <p class="empty" id="af"></p><div class="row"><button class="btn" onclick="bd.classList.remove('open')">Cancel</button><button class="btn primary" id="bsave">Save theme</button></div></div></div>
 
 <script>
-const $=id=>document.getElementById(id);let T={},cur=null,mute=false,kt,dragged=false;
+const $=id=>document.getElementById(id);let T={},cur=null,applied=null,mute=false,kt,dragged=false;
 const api=(p,b)=>fetch(p,b?{method:"POST",body:JSON.stringify(b)}:{}).then(r=>r.json());
 const toast=m=>{$("toast").textContent=m;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200)};
 const b64=f=>new Promise(r=>{if(!f)return r(null);const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f)});
-async function load(){T=await api("/api/themes");if(!cur||!T[cur]){const c=(await api("/api/current")).id;cur=T[c]?c:Object.keys(T)[0]}draw()}
-async function sync(){const c=(await api("/api/current")).id;if(T[c])select(c)}
+async function load(){T=await api("/api/themes");applied=(await api("/api/current")).id;if(!cur||!T[cur]){const c=(await api("/api/current")).id;cur=T[c]?c:Object.keys(T)[0]}draw()}
+async function sync(){const c=(await api("/api/current")).id;applied=c;if(T[c])select(c)}
 function select(id){cur=id;const t=T[id];document.documentElement.style.setProperty("--accent",t.accent||"#888");
  $("name").textContent=t.name;$("avatar").style.backgroundImage=t.icon_url?`url("${t.icon_url}")`:"none";
  $("bg").style.backgroundImage=t.bg_url?`url("${t.bg_url}")`:"none";
@@ -68,7 +70,7 @@ function play(){const a=$("aud"),t=T[cur];a.pause();if(!t.music)return;a.src=`/a
 $("aud").onended=()=>{const a=$("aud");a.load();if(!mute)a.play().catch(()=>{})};
 $("mus").onclick=()=>{mute=!mute;$("mus").classList.toggle("muted",mute);mute?$("aud").pause():play()};
 function draw(){const d=$("dots");d.innerHTML="";for(const [id,t] of Object.entries(T)){const b=document.createElement("button");
- b.dataset.id=id;b.title=t.name;b.style.backgroundColor=t.accent;b.style.backgroundImage=t.icon_url?`url("${t.icon_url}")`:"none";b.onclick=()=>{if(!dragged)select(id)};b.onpointerdown=e=>startDrag(e,b);b.oncontextmenu=e=>{e.preventDefault();openMenu(id,b)};d.append(b)}
+ b.dataset.id=id;const iss=t.issues||[];b.title=t.name+(iss.length?"\n\u26a0 "+iss.join("\n\u26a0 "):"");if(iss.length)b.classList.add("warn");b.style.backgroundColor=t.accent;b.style.backgroundImage=t.icon_url?`url("${t.icon_url}")`:"none";b.onclick=()=>{if(!dragged)select(id)};b.onpointerdown=e=>startDrag(e,b);b.oncontextmenu=e=>{e.preventDefault();openMenu(id,b)};d.append(b)}
  const a=document.createElement("button");a.className="add";a.textContent="+";a.title="Add theme";a.onclick=()=>openBuilder();d.append(a);select(cur)}
 function startDrag(e,b){if(e.button!==0)return;const d=$("dots"),x0=e.clientX;let on=false;
  const move=ev=>{if(!on){if(Math.abs(ev.clientX-x0)<6)return;on=true;dragged=true;b.classList.add("drag")}
@@ -87,10 +89,10 @@ function openPreview(){const t=T[cur],s=$("stack");$("pvt").textContent=t.name+"
  const names=[...t.shots];$("cap").textContent=names.length?"Click the top card to see the next one.":"No screenshots yet. Add images to themes/"+cur+"/screenshots/ (e.g. 1-wallpaper.png, 2-files.png, 3-icons.png).";
  const paint=()=>{s.innerHTML="";names.forEach((n,i)=>{const im=new Image();im.src=`/assets/${cur}/screenshots/${n}`;im.style.zIndex=99-i;
   im.style.transform=`translate(${i*22}px,${i*14}px)`;if(i===0)im.onclick=()=>{names.push(names.shift());paint()};s.append(im)})};paint();$("pv").classList.add("open")}
-function keep(){clearInterval(kt);let n=15;$("kn").textContent=n;$("keep").classList.add("show");
+let kid=null;function keep(id){kid=id;clearInterval(kt);let n=15;$("kn").textContent=n;$("keep").classList.add("show");
  kt=setInterval(async()=>{n--;$("kn").textContent=n;if(n<=0){clearInterval(kt);$("keep").classList.remove("show");await api("/api/undo",{});sync();toast("Reverted")}},1000)}
-$("kbtn").onclick=()=>{clearInterval(kt);$("keep").classList.remove("show")};
-async function apply(){await api("/api/apply",{id:cur});$("pv").classList.remove("open");toast("Applied "+T[cur].name);keep()}
+$("kbtn").onclick=()=>{clearInterval(kt);$("keep").classList.remove("show");api("/api/confirm",{id:kid})};
+async function apply(){const r=await api("/api/apply",{id:cur});$("pv").classList.remove("open");applied=cur;toast("Applied "+T[cur].name);if(r.first)keep(cur)}
 $("preview").onclick=openPreview;$("apply").onclick=apply;$("pvapply").onclick=apply;$("quit").onclick=()=>api("/api/quit",{});
 $("undo").onclick=async()=>{await api("/api/undo",{});sync();toast("Reverted to previous look")};
 let ra=null;$("reset").onclick=async()=>{const b=$("reset");if(!ra){b.textContent="Click again to confirm";ra=setTimeout(()=>{ra=null;b.textContent="Reset to Ubuntu default"},3000);return}clearTimeout(ra);ra=null;b.textContent="Reset to Ubuntu default";await api("/api/reset",{});toast("Ubuntu default restored")};
@@ -115,8 +117,13 @@ $("f_wall").onchange=async e=>{const w=await b64(e.target.files[0]);if(!w)return
  if(r.error){$("af").textContent="Auto-fill needs Pillow (sudo apt install python3-pil).";return}
  $("f_accent").value=r.accent;const o=[...$("f_icons").options].find(x=>x.value===r.icon_theme);if(o)$("f_icons").value=r.icon_theme;
  $("af").textContent=`Filled accent ${r.accent} and folder colour ${r.icon_theme}. Change anything you like.`};
+$("f_curfile").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("af").textContent="Importing "+f.name+"...";
+ const r=await api("/api/cursor",{file:await b64(f),name:f.name});if(r.error){$("af").textContent=r.error;return}
+ const sel=$("f_cursors");for(const n of r.names)if(![...sel.options].some(o=>o.value===n))sel.add(new Option(n,n));
+ sel.value=r.names[0];$("af").textContent="Imported: "+r.names.join(", ");e.target.value=""};
 $("bsave").onclick=async()=>{const n=$("f_name").value.trim();if(!n)return toast("Give the theme a name");
  const r=await api("/api/save",{id:editId,name:n,accent:$("f_accent").value,gtk_theme:$("f_gtk").value,icon_theme:$("f_icons").value,cursor_theme:$("f_cursors").value,shell_theme:$("f_shell").value,wallpaper:await b64($("f_wall").files[0]),icon:await b64($("f_icon").files[0])});
  if(r.error)return toast(r.error);$("bd").classList.remove("open");await load();toast(editId?"Saved. Press Apply to use the changes":"Saved "+n)};
+window.addEventListener("focus",async()=>{const c=(await api("/api/current")).id;if(c!==applied){applied=c;if(T[c]){cur=c;draw()}}});
 load();
 </script></body></html>
