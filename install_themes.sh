@@ -7,11 +7,16 @@ sudo apt install -y git sassc gnome-themes-extra gtk2-engines-murrine gnome-shel
 mkdir -p ~/themer-assets/cursors && cd ~/themer-assets
 
 # --- GTK + shell themes (Colloid): installs to ~/.themes ---
+# Pinned: newer releases use CSS that GTK 4.14 (Ubuntu 24.04) can't parse, which floods syslog.
+COLLOID_TAG=2024-06-18
 [ -d Colloid-gtk-theme ] || git clone --depth 1 https://github.com/vinceliuice/Colloid-gtk-theme
 ( cd Colloid-gtk-theme
+  git fetch --depth 1 origin tag "$COLLOID_TAG"
+  git checkout -f -q "$COLLOID_TAG"
   ./install.sh -t default red green yellow grey -c dark       # dark variants of five colours
   ./install.sh -t green -c light                              # light green for Maomao
   ./install.sh -t grey -c dark --tweaks nord float                  # cold grey-blue for Hollow Knight
+  ./install.sh -n hornet -t red -c dark                      # Silksong and Kaguya
 )
 
 # --- Icons (Tela folder colours): installs to ~/.local/share/icons ---
